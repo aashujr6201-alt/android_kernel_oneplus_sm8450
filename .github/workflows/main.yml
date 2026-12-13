@@ -10,13 +10,12 @@ jobs:
       - name: Checkout Kernel Source
         uses: actions/checkout@v4
         with:
-          ref: lineage-22.1
           fetch-depth: 1
 
       - name: Install Dependencies & Clang
         run: |
           sudo apt-get update
-          sudo apt-get install -y bc bison build-essential ccache clang-14 lld-14 llvm-14 curl flex git libssl-dev libelf-dev python3 python-is-python3 zip unzip wget cpio
+          sudo apt-get install -y bc bison build-essential ccache clang-14 lld-14 llvm-14 gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi curl flex git libssl-dev libelf-dev python3 python-is-python3 zip unzip wget cpio
           sudo ln -sf /usr/bin/clang-14 /usr/bin/clang
           sudo ln -sf /usr/bin/ld.lld-14 /usr/bin/ld.lld
           sudo ln -sf /usr/bin/llvm-ar-14 /usr/bin/llvm-ar
@@ -43,12 +42,12 @@ jobs:
           elif [ -n "$GKI_CFG" ]; then
             cp "$GKI_CFG" out/.config
           else
-            make O=out ARCH=arm64 CC=clang LLVM=1 LLVM_IAS=1 defconfig
+            make O=out ARCH=arm64 CC=clang CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- LLVM=1 LLVM_IAS=1 defconfig
           fi
 
           ./scripts/config --file out/.config -e CONFIG_KSU -e CONFIG_KPROBES -e CONFIG_HAVE_KPROBES -e CONFIG_KPROBE_EVENTS
-          make O=out ARCH=arm64 CC=clang LLVM=1 LLVM_IAS=1 olddefconfig
-          make -j$(nproc --all) O=out ARCH=arm64 CC=clang LLVM=1 LLVM_IAS=1 Image
+          make O=out ARCH=arm64 CC=clang CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- LLVM=1 LLVM_IAS=1 olddefconfig
+          make -j$(nproc --all) O=out ARCH=arm64 CC=clang CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- LLVM=1 LLVM_IAS=1 Image
 
       - name: Package AnyKernel3
         run: |
