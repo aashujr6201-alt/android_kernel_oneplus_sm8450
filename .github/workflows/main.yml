@@ -1,0 +1,63 @@
+name: Build KernelSU-Next (udon)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout Kernel Source
+        uses: actions/checkout@v4
+        with:
+          ref: lineage-22.1
+          depth: 1
+
+      - name: Install Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison build-essential ccache curl flex git libssl-dev libelf-dev python3 python-is-python3 zip unzip wget cpio
+
+      - name: Setup Neutron Clang
+        run: |
+          mkdir -p clang && cd clang
+          bash <(curl -s "https://raw.githubusercontent.com/Neutron-Toolchains/antman/main/antman") -S=latest
+          echo "$PWD/bin" >> $GITHUB_PATH
+
+      - name: Integrate KernelSU-Next
+        run: |
+          curl -LSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/next/kernel/setup.sh" | bash -s next
+
+      - name: Configure & Build Kernel
+        run: |
+          export ARCH=arm64
+          export SUBARCH=arm64
+          mkdir -p out
+          if [ -f kernel/configs/waipio_GKI.config ]; then
+            make O=out ARCH=arm64 CC=clang LLVM=1 LLVM_IAS=1 gki_defconfig vendor/waipio_GKI.config || \
+            ./scripts/kconfig/merge_config.sh -m -O out arch/arm64/configs/gki_defconfig kernel/configs/waipio_GKI.config || \
+            make O=out ARCH=arm64 CC=clang LLVM=1 LLVM_IAS=1 defconfig
+          elif [ -f arch/arm64/configs/gki_defconfig ]; then
+            make O=out ARCH=arm64 CC=clang LLVM=1 LLVM_IAS=1 gki_defconfig
+          else
+            make O=out ARCH=arm64 CC=clang LLVM=1 LLVM_IAS=1 defconfig
+          fi
+          ./scripts/config --file out/.config -e CONFIG_KSU -e CONFIG_KPROBES -e CONFIG_HAVE_KPROBES -e CONFIG_KPROBE_EVENTS
+          make O=out ARCH=arm64 CC=clang LLVM=1 LLVM_IAS=1 olddefconfig
+          make -j$(nproc --all) O=out ARCH=arm64 CC=clang LLVM=1 LLVM_IAS=1 Image
+
+      - name: Package AnyKernel3
+        run: |
+          git clone --depth=1 https://github.com/osm0sis/AnyKernel3.git AnyKernel3
+          rm -rf AnyKernel3/.git AnyKernel3/README.md AnyKernel3/modules AnyKernel3/patch AnyKernel3/ramdisk
+          sed -i 's/do.devicecheck=1/do.devicecheck=0/g' AnyKernel3/anykernel.sh
+          sed -i 's|block=/dev/block/platform/omap/omap_hsmmc.0/by-name/boot;|block=auto;|g' AnyKernel3/anykernel.sh
+          sed -i 's/is_slot_device=0;/is_slot_device=auto;/g' AnyKernel3/anykernel.sh
+          cp out/arch/arm64/boot/Image AnyKernel3/Image
+          cd AnyKernel3 && zip -r9 ../AnyKernel3-udon-KSUN.zip *
+
+      - name: Upload Kernel Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AnyKernel3-udon-KSUN
+          path: AnyKernel3-udon-KSUN.zip
