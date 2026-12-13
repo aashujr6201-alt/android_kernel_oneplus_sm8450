@@ -13,18 +13,17 @@ jobs:
           ref: lineage-22.1
           fetch-depth: 1
 
-      - name: Install Dependencies
+      - name: Install Dependencies & Clang
         run: |
           sudo apt-get update
-          sudo apt-get install -y bc bison build-essential ccache curl flex git libssl-dev libelf-dev python3 python-is-python3 zip unzip wget cpio
-
-      - name: Setup ZyC Clang 17
-        run: |
-          mkdir -p clang
-          wget -q https://github.com/ZyCromerZ/Clang/releases/download/17.0.6-20231209-release/Clang-17.0.6-20231209.tar.gz -O clang.tar.gz
-          tar -xzf clang.tar.gz -C clang
-          rm -f clang.tar.gz
-          echo "$PWD/clang/bin" >> $GITHUB_PATH
+          sudo apt-get install -y bc bison build-essential ccache clang-14 lld-14 llvm-14 curl flex git libssl-dev libelf-dev python3 python-is-python3 zip unzip wget cpio
+          sudo ln -sf /usr/bin/clang-14 /usr/bin/clang
+          sudo ln -sf /usr/bin/ld.lld-14 /usr/bin/ld.lld
+          sudo ln -sf /usr/bin/llvm-ar-14 /usr/bin/llvm-ar
+          sudo ln -sf /usr/bin/llvm-nm-14 /usr/bin/llvm-nm
+          sudo ln -sf /usr/bin/llvm-objcopy-14 /usr/bin/llvm-objcopy
+          sudo ln -sf /usr/bin/llvm-objdump-14 /usr/bin/llvm-objdump
+          sudo ln -sf /usr/bin/llvm-strip-14 /usr/bin/llvm-strip
 
       - name: Integrate KernelSU-Next
         run: |
@@ -34,13 +33,10 @@ jobs:
         run: |
           export ARCH=arm64
           export SUBARCH=arm64
-          export PATH="$PWD/clang/bin:$PATH"
           mkdir -p out
 
           GKI_CFG=$(find arch/arm64/configs kernel/configs -name "gki_defconfig" 2>/dev/null | head -n 1)
           WAIPIO_CFG=$(find arch/arm64/configs kernel/configs -name "*waipio*GKI*.config" -o -name "*waipio*_defconfig" 2>/dev/null | head -n 1)
-          echo "Found GKI_CFG: $GKI_CFG"
-          echo "Found WAIPIO_CFG: $WAIPIO_CFG"
 
           if [ -n "$GKI_CFG" ] && [ -n "$WAIPIO_CFG" ]; then
             ./scripts/kconfig/merge_config.sh -m -O out "$GKI_CFG" "$WAIPIO_CFG"
