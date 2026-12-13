@@ -18,12 +18,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y bc bison build-essential ccache curl flex git libssl-dev libelf-dev python3 python-is-python3 zip unzip wget cpio
 
-      - name: Setup AOSP Clang 14 (r450784d)
+      - name: Setup LineageOS Clang 14 (r450784e)
         run: |
-          mkdir -p clang
-          wget -q https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/android13-release/clang-r450784d.tar.gz -O clang.tar.gz
-          tar -xzf clang.tar.gz -C clang
-          rm -f clang.tar.gz
+          git clone --depth=1 https://github.com/LineageOS/android_prebuilts_clang_kernel_linux-x86_clang-r450784e.git clang
           echo "$PWD/clang/bin" >> $GITHUB_PATH
 
       - name: Integrate KernelSU-Next
