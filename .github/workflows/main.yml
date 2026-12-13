@@ -5,24 +5,26 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-22.04
     steps:
       - name: Checkout Kernel Source
         uses: actions/checkout@v4
         with:
           ref: lineage-22.1
-          depth: 1
+          fetch-depth: 1
 
       - name: Install Dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y bc bison build-essential ccache curl flex git libssl-dev libelf-dev python3 python-is-python3 zip unzip wget cpio
 
-      - name: Setup Neutron Clang
+      - name: Setup AOSP Clang 14 (r450784d)
         run: |
-          mkdir -p clang && cd clang
-          bash <(curl -s "https://raw.githubusercontent.com/Neutron-Toolchains/antman/main/antman") -S=latest
-          echo "$PWD/bin" >> $GITHUB_PATH
+          mkdir -p clang
+          wget -q https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/android13-release/clang-r450784d.tar.gz -O clang.tar.gz
+          tar -xzf clang.tar.gz -C clang
+          rm -f clang.tar.gz
+          echo "$PWD/clang/bin" >> $GITHUB_PATH
 
       - name: Integrate KernelSU-Next
         run: |
@@ -32,16 +34,22 @@ jobs:
         run: |
           export ARCH=arm64
           export SUBARCH=arm64
+          export PATH="$PWD/clang/bin:$PATH"
           mkdir -p out
-          if [ -f kernel/configs/waipio_GKI.config ]; then
-            make O=out ARCH=arm64 CC=clang LLVM=1 LLVM_IAS=1 gki_defconfig vendor/waipio_GKI.config || \
-            ./scripts/kconfig/merge_config.sh -m -O out arch/arm64/configs/gki_defconfig kernel/configs/waipio_GKI.config || \
-            make O=out ARCH=arm64 CC=clang LLVM=1 LLVM_IAS=1 defconfig
-          elif [ -f arch/arm64/configs/gki_defconfig ]; then
-            make O=out ARCH=arm64 CC=clang LLVM=1 LLVM_IAS=1 gki_defconfig
+
+          GKI_CFG=$(find arch/arm64/configs kernel/configs -name "gki_defconfig" 2>/dev/null | head -n 1)
+          WAIPIO_CFG=$(find arch/arm64/configs kernel/configs -name "*waipio*GKI*.config" -o -name "*waipio*_defconfig" 2>/dev/null | head -n 1)
+          echo "Found GKI_CFG: $GKI_CFG"
+          echo "Found WAIPIO_CFG: $WAIPIO_CFG"
+
+          if [ -n "$GKI_CFG" ] && [ -n "$WAIPIO_CFG" ]; then
+            ./scripts/kconfig/merge_config.sh -m -O out "$GKI_CFG" "$WAIPIO_CFG"
+          elif [ -n "$GKI_CFG" ]; then
+            cp "$GKI_CFG" out/.config
           else
             make O=out ARCH=arm64 CC=clang LLVM=1 LLVM_IAS=1 defconfig
           fi
+
           ./scripts/config --file out/.config -e CONFIG_KSU -e CONFIG_KPROBES -e CONFIG_HAVE_KPROBES -e CONFIG_KPROBE_EVENTS
           make O=out ARCH=arm64 CC=clang LLVM=1 LLVM_IAS=1 olddefconfig
           make -j$(nproc --all) O=out ARCH=arm64 CC=clang LLVM=1 LLVM_IAS=1 Image
